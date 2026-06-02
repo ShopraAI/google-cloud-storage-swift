@@ -14,7 +14,7 @@ let package = Package(
     .package(url: "https://github.com/apple/swift-crypto.git", from: "3.3.0"),
     .package(url: "https://github.com/apple/swift-distributed-tracing.git", from: "1.1.0"),
     .package(url: "https://github.com/apple/swift-log.git", from: "1.4.2"),
-    .package(url: "https://github.com/rosecoder/google-cloud-auth-swift.git", from: "1.2.2"),
+    .package(url: "https://github.com/ShopraAI/google-cloud-auth-swift.git", from: "0.1.0"),
     .package(url: "https://github.com/rosecoder/google-cloud-service-context.git", from: "0.0.2"),
     .package(url: "https://github.com/swift-server/async-http-client.git", from: "1.10.0"),
   ],
