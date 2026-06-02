@@ -1,5 +1,5 @@
 {
-  "originHash" : "5d16ece66e563b73f75f77b818669178d608bf63854318dd7572b2a957132563",
+  "originHash" : "ac71c896566f1795a6b532f6b010350adb235a0c582ca52f5c4ff517955f004d",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -13,10 +13,10 @@
     {
       "identity" : "google-cloud-auth-swift",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/rosecoder/google-cloud-auth-swift.git",
+      "location" : "https://github.com/ShopraAI/google-cloud-auth-swift.git",
       "state" : {
-        "revision" : "9119eaeceaf0268be0b550eb37b5d75e7561a28a",
-        "version" : "1.2.2"
+        "revision" : "f2f6a7e9db12371f3c9fb3a30c805b0ddc600d9d",
+        "version" : "0.1.0"
       }
     },
     {
@@ -29,12 +29,12 @@
       }
     },
     {
-      "identity" : "grpc-swift",
+      "identity" : "grpc-swift-2",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/grpc/grpc-swift.git",
+      "location" : "https://github.com/grpc/grpc-swift-2.git",
       "state" : {
-        "revision" : "adc18c3e1c55027d0ce43893897ac448e3f27ebe",
-        "version" : "2.2.3"
+        "revision" : "21fe69ab7ce0e87ac089534733c52f037e74a3eb",
+        "version" : "2.4.1"
       }
     },
     {
