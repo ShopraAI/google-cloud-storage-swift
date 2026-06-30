@@ -18,13 +18,23 @@ public final class Storage: Service, StorageProtocol {
     set { _signingMethod.withLock { $0 = newValue } }
   }
 
-  public init() {
+  /// Creates a `Storage` client.
+  ///
+  /// - Parameter authorizationProvider: The auth provider used to mint access tokens. Defaults to
+  ///   `DefaultProvider.shared` (process-wide ADC / Workload Identity), so existing call sites that
+  ///   call `Storage()` are unchanged. Pass a per-call provider (e.g. a
+  ///   `ServiceAccountImpersonationProvider`) to act as a different identity for the lifetime of
+  ///   this client — required for multi-tenant impersonation, where a shared host identity assumes
+  ///   a per-tenant service account on each run.
+  public init(authorizationProvider: GoogleCloudAuth.Provider = DefaultProvider.shared) {
     self.authorization = Authorization(
       scopes: [
         "https://www.googleapis.com/auth/cloud-platform",
         "https://www.googleapis.com/auth/iam",
         "https://www.googleapis.com/auth/devstorage.read_write",
-      ], eventLoopGroup: .singletonMultiThreadedEventLoopGroup)
+      ],
+      provider: authorizationProvider,
+      eventLoopGroup: .singletonMultiThreadedEventLoopGroup)
 
     self.client = HTTPClient(eventLoopGroupProvider: .shared(.singletonMultiThreadedEventLoopGroup))
   }
