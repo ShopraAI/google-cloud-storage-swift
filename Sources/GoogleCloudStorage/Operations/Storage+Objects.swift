@@ -39,6 +39,20 @@ extension Storage {
     }
   }
 
+  /// Streaming download — writes the object straight to `fileURL` in bounded memory, with no
+  /// 100 MB cap. Prefer this over `download(object:in:)` for objects that may be large.
+  public func download(object: Object, in bucket: Bucket, to fileURL: URL) async throws {
+    try await withSpan("storage-download", ofKind: .client) { span in
+      span.attributes["storage/bucket"] = bucket.name
+      try await executeStreamingToFile(
+        method: .GET,
+        path: "/storage/v1/b/\(bucket.urlEncoded)/o/\(object.urlEncoded)",
+        queryItems: [.init(name: "alt", value: "media")],
+        to: fileURL
+      )
+    }
+  }
+
   // MARK: - Delete
 
   public func delete(object: Object, in bucket: Bucket) async throws {

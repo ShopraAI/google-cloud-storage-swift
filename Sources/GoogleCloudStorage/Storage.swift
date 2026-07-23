@@ -139,6 +139,59 @@ public final class Storage: Service, StorageProtocol {
     }
   }
 
+  /// Streams a GET response body straight to `fileURL`, without buffering the whole object in
+  /// memory or applying the 100 MB `collect(upTo:)` cap that `executeData` uses. Peak memory is a
+  /// single chunk, so this handles arbitrarily large objects (e.g. a 152 MB VIP feed). Used for
+  /// object downloads; small metadata reads stay on `executeData` / `execute`.
+  func executeStreamingToFile(
+    method: HTTPMethod,
+    path: String,
+    queryItems: [URLQueryItem]? = nil,
+    headers: HTTPHeaders? = nil,
+    to fileURL: URL,
+    timeout: TimeAmount = .seconds(600)
+  ) async throws {
+    var urlComponents = URLComponents(string: "https://storage.googleapis.com" + path)!
+    urlComponents.queryItems = queryItems
+
+    var request = HTTPClientRequest(url: urlComponents.string!)
+    request.method = method
+    if let headers {
+      request.headers = headers
+    }
+
+    let accessToken = try await authorization.accessToken()
+    request.headers.add(name: "Authorization", value: "Bearer " + accessToken)
+
+    // A longer deadline than the small metadata calls — a large object legitimately takes longer.
+    let response = try await client.execute(request, timeout: timeout)
+
+    switch response.status {
+    case .ok, .created, .accepted:
+      FileManager.default.createFile(atPath: fileURL.path, contents: nil)
+      let handle = try FileHandle(forWritingTo: fileURL)
+      defer { try? handle.close() }
+      // Write each chunk as it arrives — bounded memory regardless of object size.
+      for try await chunk in response.body {
+        try handle.write(contentsOf: Data(buffer: chunk))
+      }
+    case .notFound:
+      _ = try? await response.body.collect(upTo: 1024 * 10)  // drain so the connection can be reused
+      throw NotFoundError()
+    default:
+      let responseBody = try await response.body.collect(upTo: 1024 * 10)  // 10 KB
+
+      let remoteError: RemoteError
+      do {
+        remoteError = try JSONDecoder().decode(RemoteError.self, from: responseBody)
+      } catch {
+        throw UnparsableRemoteError(
+          statusCode: response.status.code, description: String(buffer: responseBody))
+      }
+      throw remoteError
+    }
+  }
+
   func execute<T: Decodable>(
     method: HTTPMethod,
     path: String,
