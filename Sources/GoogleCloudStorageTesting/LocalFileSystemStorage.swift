@@ -50,6 +50,69 @@ public final class LocalFileSystemStorage: StorageProtocol {
     try data.write(to: fileURL)
   }
 
+  /// Chunked upload with the same publish-on-completion guarantee real GCS gives: the bytes are
+  /// streamed into a sibling temp file and only moved into place once the whole file has been
+  /// copied. A failure part-way leaves no object at the destination and leaves an existing one
+  /// untouched, so an existence check can never observe a truncated object.
+  ///
+  /// Peak memory is one chunk, not the file — this double is the local stand-in for the streaming
+  /// path, so it should not quietly materialise what the real one avoids.
+  public func insert(
+    file fileURL: URL,
+    contentType: String,
+    object: Object,
+    in bucket: Bucket,
+    onProgress: (@Sendable (Int) -> Void)?
+  ) async throws {
+    let destination = self.fileURL(for: object, in: bucket)
+    let bucketURL = self.bucketURL(for: bucket)
+
+    try FileManager.default.createDirectory(at: bucketURL, withIntermediateDirectories: true)
+    let objectDirectory = destination.deletingLastPathComponent()
+    if objectDirectory != bucketURL {
+      try FileManager.default.createDirectory(
+        at: objectDirectory, withIntermediateDirectories: true)
+    }
+
+    // Same directory as the destination so the final move is a rename, not a copy.
+    let staging = objectDirectory.appendingPathComponent(
+      ".\(destination.lastPathComponent).\(UUID().uuidString).partial")
+
+    guard FileManager.default.createFile(atPath: staging.path, contents: nil) else {
+      throw StorageError.initializationFailed("Could not create staging file at \(staging.path)")
+    }
+
+    do {
+      let reader = try FileHandle(forReadingFrom: fileURL)
+      defer { try? reader.close() }
+      let writer = try FileHandle(forWritingTo: staging)
+      defer { try? writer.close() }
+
+      var written = 0
+      while let chunk = try reader.read(upToCount: Self.chunkSize), !chunk.isEmpty {
+        try writer.write(contentsOf: chunk)
+        written += chunk.count
+        onProgress?(written)
+      }
+      try writer.close()
+
+      // Publish. `replaceItemAt` is atomic where the platform supports it and overwrites an
+      // existing object, matching GCS's "a completed upload replaces the object at that name".
+      if FileManager.default.fileExists(atPath: destination.path) {
+        _ = try FileManager.default.replaceItemAt(destination, withItemAt: staging)
+      } else {
+        try FileManager.default.moveItem(at: staging, to: destination)
+      }
+    } catch {
+      try? FileManager.default.removeItem(at: staging)
+      throw error
+    }
+  }
+
+  /// Copy buffer for `insert(file:…)`. Any value is correct; this one keeps the double's memory
+  /// profile honest without making the tests slow.
+  static let chunkSize = 64 * 1024
+
   public func delete(object: Object, in bucket: Bucket) async throws {
     let fileURL = fileURL(for: object, in: bucket)
 
