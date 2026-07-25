@@ -192,6 +192,53 @@ public final class Storage: Service, StorageProtocol {
     }
   }
 
+  /// A response with its status and headers intact.
+  struct RawResponse: Sendable {
+
+    let status: HTTPResponseStatus
+    let headers: HTTPHeaders
+    let body: ByteBuffer
+  }
+
+  /// Executes a request against an **absolute** URL and hands back the raw status, headers and a
+  /// bounded body **without treating a non-2xx status as fatal**.
+  ///
+  /// Resumable uploads need all three things the other executors throw away:
+  ///
+  /// * `308 Resume Incomplete` is the *success* answer to every chunk except the last, so a
+  ///   status-based `throw` is wrong here.
+  /// * The number of bytes the server actually committed comes back in the `Range` response
+  ///   header, and that is the only authority on where the next chunk starts.
+  /// * A resumable session URI is opaque and already carries its own query string, so it cannot be
+  ///   rebuilt from `path` + `queryItems` the way every other call site does.
+  ///
+  /// The `Authorization` header is minted from `self.authorization` — the provider captured at
+  /// `Storage.init`. That is what pins one identity across a session's many requests; see
+  /// ``ResumableSession``.
+  func executeRaw(
+    method: HTTPMethod,
+    url: String,
+    headers: HTTPHeaders = [:],
+    body: HTTPClientRequest.Body? = nil,
+    timeout: TimeAmount
+  ) async throws -> RawResponse {
+    var request = HTTPClientRequest(url: url)
+    request.method = method
+    request.headers = headers
+    if let body {
+      request.body = body
+    }
+
+    let accessToken = try await authorization.accessToken()
+    request.headers.add(name: "Authorization", value: "Bearer " + accessToken)
+
+    let response = try await client.execute(request, timeout: timeout)
+    // 10 KB is ample: a chunk PUT answers with an empty body or a small JSON error, and the
+    // finalising PUT answers with object metadata.
+    let responseBody = try await response.body.collect(upTo: 1024 * 64)
+    return RawResponse(status: response.status, headers: response.headers, body: responseBody)
+  }
+
   func execute<T: Decodable>(
     method: HTTPMethod,
     path: String,
